@@ -308,24 +308,40 @@
     <!-- MODAL FLOTANTE EDITAR INSUMO -->
     <div id="modal-insumo-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center; padding:15px;">
         <div class="card" style="width:100%; max-width:420px; background:white; border-radius:12px; padding:20px; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
-            <h2 id="modal-insumo-titulo" style="margin-bottom:15px; color:var(--secondary); font-size:1.1rem; text-align:center;">✏ Edit Insumo</h2>
+            <h2 id="modal-insumo-titulo" style="margin-bottom:15px; color:var(--secondary); font-size:1.1rem; text-align:center;">✏️ Editar Insumo</h2>
             
+            <!-- Menú principal de 3 opciones -->
             <div id="modal-insumo-opciones" style="display:flex; flex-direction:column; gap:10px;">
-                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer;" onclick="mostrarPasoModalInsumo(1)">
-                    1. 📦 Ajustar stock<br><small style="font-weight:normal; color:#64748b;">Ajustar al inventario real que contaste hoy</small>
+                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer; margin-top:0;" onclick="mostrarPasoModalInsumo(1)">
+                    1. 📦 Modificar stock real<br><small style="font-weight:normal; color:#64748b;">Reemplazar por el inventario que contaste hoy</small>
                 </button>
-                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer;" onclick="mostrarPasoModalInsumo(2)">
-                    2. ➕ Agregar reposición<br><small style="font-weight:normal; color:#64748b;">Sumar compra realizada (ej: 250g, 1kg, 2L, 5un)</small>
+                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer; margin-top:0;" onclick="mostrarPasoModalInsumo(2)">
+                    2. ➕ Sumar stock<br><small style="font-weight:normal; color:#64748b;">Sumar lo nuevo al stock actual (ej: tenés 10kg + 5kg = 15kg)</small>
                 </button>
-                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer;" onclick="mostrarPasoModalInsumo(3)">
-                    3. 💲 Modificar precio<br><small style="font-weight:normal; color:#64748b;">Actualizar el costo por unidad de medida</small>
+                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:1px solid #cbd5e1; padding:12px; border-radius:8px; text-align:left; font-weight:bold; cursor:pointer; margin-top:0;" onclick="mostrarPasoModalInsumo(3)">
+                    3. 💲 Modificar precio (según tu compra)<br><small style="font-weight:normal; color:#64748b;">Poné cuánto compraste y cuánto pagaste sin hacer cuentas</small>
                 </button>
             </div>
 
+            <!-- Formulario dinámico -->
             <div id="modal-insumo-form" style="display:none; margin-top:10px;">
-                <label id="modal-insumo-input-label" style="display:block; font-size:0.9rem; font-weight:bold; margin-bottom:5px;"></label>
-                <input type="text" id="modal-insumo-input-val" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:1rem; margin-bottom:15px;">
+                <label id="modal-insumo-input-label" style="display:block; font-size:0.9rem; font-weight:bold; margin-bottom:5px; margin-top:0;"></label>
+                
+                <!-- Cantidad + Selector de unidad -->
+                <div style="display:flex; gap:8px; margin-bottom:10px;">
+                    <input type="number" step="any" id="modal-insumo-cantidad" placeholder="Ej: 500" style="flex:2; margin-top:0;" oninput="actualizarPreviewCosto()">
+                    <select id="modal-insumo-unidad" style="flex:1; margin-top:0;" onchange="actualizarPreviewCosto()"></select>
+                </div>
+
+                <!-- Solo visible en Opción 3 (Modificar precio) -->
+                <div id="modal-insumo-precio-box" style="display:none; margin-bottom:10px;">
+                    <label style="display:block; font-size:0.9rem; font-weight:bold; margin-bottom:5px; margin-top:8px;">¿Cuánto pagaste en total? ($)</label>
+                    <input type="number" step="0.01" id="modal-insumo-precio-total" placeholder="Ej: 18000" style="margin-top:0;" oninput="actualizarPreviewCosto()">
+                    <div id="modal-insumo-preview" style="margin-top:10px; padding:10px; background:#e8f5e9; color:#2e7d32; border-radius:8px; font-size:0.9rem; text-align:center; display:none;"></div>
+                </div>
+
                 <button type="button" class="btn-success" style="width:100%; padding:12px; border:none; border-radius:8px; font-weight:bold; cursor:pointer;" onclick="confirmarPasoModalInsumo()">Guardar Cambios</button>
+                <button type="button" style="background:#f1f5f9; color:var(--secondary); border:none; padding:10px; border-radius:8px; font-weight:bold; margin-top:8px; width:100%; cursor:pointer;" onclick="volverAOpcionesModalInsumo()">← Volver</button>
             </div>
 
             <button type="button" style="background:#e2e8f0; color:#333; border:none; padding:10px; border-radius:8px; font-weight:bold; margin-top:12px; width:100%; cursor:pointer;" onclick="cerrarModalInsumo()">Cancelar</button>
@@ -972,79 +988,138 @@
             return num;
         }
 
-        function editarInsumo(id, nombre, stockActual, costoActual, unidadMedida) {
-            insumoEdicionActual = { id, nombre, stockActual, costoActual, unidadMedida };
-            document.getElementById('modal-insumo-titulo').innerText = `✏️ Editar '${nombre}'`;
-            document.getElementById('modal-insumo-opciones').style.display = 'flex';
-            document.getElementById('modal-insumo-form').style.display = 'none';
-            document.getElementById('modal-insumo-overlay').style.display = 'flex';
+    function obtenerOpcionesUnidad(unidadBase) {
+        if (unidadBase === 'kg' || unidadBase === 'g') {
+            return ['kg', 'g'];
+        }
+        if (unidadBase === 'l' || unidadBase === 'ml') {
+            return ['l', 'ml'];
+        }
+        return [unidadBase];
+    }
+
+    function convertirAUnidadBase(cantidad, unidadElegida, unidadBase) {
+        if (unidadElegida === unidadBase) return cantidad;
+        if (unidadElegida === 'g' && unidadBase === 'kg') return cantidad / 1000.0;
+        if (unidadElegida === 'kg' && unidadBase === 'g') return cantidad * 1000.0;
+        if (unidadElegida === 'ml' && unidadBase === 'l') return cantidad / 1000.0;
+        if (unidadElegida === 'l' && unidadBase === 'ml') return cantidad * 1000.0;
+        return cantidad;
+    }
+
+    function editarInsumo(id, nombre, stockActual, costoActual, unidadMedida) {
+        insumoEdicionActual = { id, nombre, stockActual, costoActual, unidadMedida };
+        document.getElementById('modal-insumo-titulo').innerText = `✏️ Editar '${nombre}'`;
+        volverAOpcionesModalInsumo();
+        document.getElementById('modal-insumo-overlay').style.display = 'flex';
+    }
+
+    function volverAOpcionesModalInsumo() {
+        pasoActivoModalInsumo = 0;
+        document.getElementById('modal-insumo-opciones').style.display = 'flex';
+        document.getElementById('modal-insumo-form').style.display = 'none';
+    }
+
+    function cerrarModalInsumo() {
+        document.getElementById('modal-insumo-overlay').style.display = 'none';
+        insumoEdicionActual = null;
+        pasoActivoModalInsumo = 0;
+    }
+
+    function mostrarPasoModalInsumo(paso) {
+        pasoActivoModalInsumo = paso;
+        document.getElementById('modal-insumo-opciones').style.display = 'none';
+        document.getElementById('modal-insumo-form').style.display = 'block';
+
+        const labelEl = document.getElementById('modal-insumo-input-label');
+        const cantInput = document.getElementById('modal-insumo-cantidad');
+        const unidadSelect = document.getElementById('modal-insumo-unidad');
+        const precioBox = document.getElementById('modal-insumo-precio-box');
+        const precioInput = document.getElementById('modal-insumo-precio-total');
+        const previewEl = document.getElementById('modal-insumo-preview');
+
+        // Llenar selector de unidades compatibles
+        const opciones = obtenerOpcionesUnidad(insumoEdicionActual.unidadMedida);
+        unidadSelect.innerHTML = opciones.map(u => 
+            `<option value="${u}" ${u === insumoEdicionActual.unidadMedida ? 'selected' : ''}>${u}</option>`
+        ).join('');
+
+        previewEl.style.display = 'none';
+        precioInput.value = '';
+
+        if (paso === 1) {
+            labelEl.innerText = `Stock REAL actual de '${insumoEdicionActual.nombre}':`;
+            cantInput.value = insumoEdicionActual.stockActual;
+            precioBox.style.display = 'none';
+        } else if (paso === 2) {
+            labelEl.innerText = `¿Cuánto querés SUMAR? (Tenés ${insumoEdicionActual.stockActual} ${insumoEdicionActual.unidadMedida})`;
+            cantInput.value = '';
+            precioBox.style.display = 'none';
+        } else if (paso === 3) {
+            labelEl.innerText = `¿Cuánto compraste de '${insumoEdicionActual.nombre}'?`;
+            cantInput.value = '';
+            precioBox.style.display = 'block';
         }
 
-        function cerrarModalInsumo() {
-            document.getElementById('modal-insumo-overlay').style.display = 'none';
-            insumoEdicionActual = null;
-            pasoActivoModalInsumo = 0;
+        setTimeout(() => cantInput.focus(), 100);
+    }
+
+    function actualizarPreviewCosto() {
+        if (pasoActivoModalInsumo !== 3 || !insumoEdicionActual) return;
+
+        const cant = parseFloat(document.getElementById('modal-insumo-cantidad').value);
+        const unidadElegida = document.getElementById('modal-insumo-unidad').value;
+        const precioTotal = parseFloat(document.getElementById('modal-insumo-precio-total').value);
+        const previewEl = document.getElementById('modal-insumo-preview');
+
+        if (isNaN(cant) || cant <= 0 || isNaN(precioTotal) || precioTotal < 0) {
+            previewEl.style.display = 'none';
+            return;
         }
 
-        function mostrarPasoModalInsumo(paso) {
-            pasoActivoModalInsumo = paso;
-            document.getElementById('modal-insumo-opciones').style.display = 'none';
-            document.getElementById('modal-insumo-form').style.display = 'block';
+        const cantBase = convertirAUnidadBase(cant, unidadElegida, insumoEdicionActual.unidadMedida);
+        const costoUnitario = precioTotal / cantBase;
 
-            const inputVal = document.getElementById('modal-insumo-input-val');
-            const labelEl = document.getElementById('modal-insumo-input-label');
+        previewEl.innerHTML = `Equivale a <strong>$${costoUnitario.toFixed(2)} / ${insumoEdicionActual.unidadMedida}</strong>`;
+        previewEl.style.display = 'block';
+    }
 
-            if (paso === 1) {
-                labelEl.innerText = `Ingresá el stock REAL de '${insumoEdicionActual.nombre}' (ej: 250g, 1.5kg, 5un):`;
-                inputVal.value = `${insumoEdicionActual.stockActual}${insumoEdicionActual.unidadMedida}`;
-            } else if (paso === 2) {
-                labelEl.innerText = `¿Cuánto querés AGREGAR a '${insumoEdicionActual.nombre}'? (ej: 250g, 1kg, 500ml, 5un):`;
-                inputVal.value = '';
-            } else if (paso === 3) {
-                labelEl.innerText = `Nuevo costo por ${insumoEdicionActual.unidadMedida} de '${insumoEdicionActual.nombre}': ($)`;
-                inputVal.value = insumoEdicionActual.costoActual;
+    async function confirmarPasoModalInsumo() {
+        if (!insumoEdicionActual) return;
+
+        const cant = parseFloat(document.getElementById('modal-insumo-cantidad').value);
+        const unidadElegida = document.getElementById('modal-insumo-unidad').value;
+        const { id, nombre, stockActual, costoActual, unidadMedida } = insumoEdicionActual;
+
+        if (isNaN(cant) || cant <= 0) {
+            showToast("⚠️ Ingresá una cantidad válida mayor a 0", true);
+            return;
+        }
+
+        const cantBase = convertirAUnidadBase(cant, unidadElegida, unidadMedida);
+
+        if (pasoActivoModalInsumo === 1) {
+            await enviarActualizacionInsumo(id, { cantidad_stock: cantBase, costo_unitario: costoActual });
+            showToast(`✅ Stock de ${nombre} ajustado a ${cantBase} ${unidadMedida}`);
+
+        } else if (pasoActivoModalInsumo === 2) {
+            const nuevoStock = stockActual + cantBase;
+            await enviarActualizacionInsumo(id, { cantidad_stock: nuevoStock, costo_unitario: costoActual });
+            showToast(`✅ Se sumaron ${cantBase} ${unidadMedida}. Total: ${nuevoStock.toFixed(2)} ${unidadMedida}`);
+
+        } else if (pasoActivoModalInsumo === 3) {
+            const precioTotal = parseFloat(document.getElementById('modal-insumo-precio-total').value);
+            if (isNaN(precioTotal) || precioTotal < 0) {
+                showToast("⚠️ Ingresá un precio total válido", true);
+                return;
             }
-
-            setTimeout(() => inputVal.focus(), 100);
+            const nuevoCostoUnitario = precioTotal / cantBase;
+            await enviarActualizacionInsumo(id, { cantidad_stock: stockActual, costo_unitario: nuevoCostoUnitario });
+            showToast(`✅ Costo de ${nombre} actualizado a $${nuevoCostoUnitario.toFixed(2)} / ${unidadMedida}`);
         }
 
-        async function confirmarPasoModalInsumo() {
-            if (!insumoEdicionActual) return;
-
-            const inputStr = document.getElementById('modal-insumo-input-val').value.trim();
-            const { id, nombre, stockActual, costoActual, unidadMedida } = insumoEdicionActual;
-
-            if (pasoActivoModalInsumo === 1) {
-                const nuevoStock = parsearCantidadYUnidad(inputStr, unidadMedida);
-                if (nuevoStock === null) {
-                    showToast("⚠️ Cantidad no válida", true);
-                    return;
-                }
-                await enviarActualizacionInsumo(id, { cantidad_stock: nuevoStock, costo_unitario: costoActual });
-                showToast(`✅ Stock de ${nombre} ajustado a ${nuevoStock} ${unidadMedida}`);
-
-            } else if (pasoActivoModalInsumo === 2) {
-                const cantidadIngresada = parsearCantidadYUnidad(inputStr, unidadMedida);
-                if (cantidadIngresada === null || cantidadIngresada <= 0) {
-                    showToast("⚠️ Cantidad ingresada no válida", true);
-                    return;
-                }
-                const nuevoStockFinal = stockActual + cantidadIngresada;
-                await enviarActualizacionInsumo(id, { cantidad_stock: nuevoStockFinal, costo_unitario: costoActual });
-                showToast(`✅ Se sumaron ${cantidadIngresada} ${unidadMedida} a ${nombre}`);
-
-            } else if (pasoActivoModalInsumo === 3) {
-                const nuevoPrecio = parseFloat(inputStr);
-                if (isNaN(nuevoPrecio) || nuevoPrecio < 0) {
-                    showToast("⚠️ Precio no válido", true);
-                    return;
-                }
-                await enviarActualizacionInsumo(id, { cantidad_stock: stockActual, costo_unitario: nuevoPrecio });
-                showToast(`✅ Precio de ${nombre} actualizado a $${nuevoPrecio} / ${unidadMedida}`);
-            }
-
-            cerrarModalInsumo();
-        }
+        cerrarModalInsumo();
+    }
 
         async function enviarActualizacionInsumo(id, data) {
             try {

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from database import (
     get_db, init_db, 
     InsumoModel, ProductoModel, RecetaModel, 
-    VentaModel, VentaDetalleModel, GastoModel
+    VentaModel, VentaDetalleModel, GastoModel, AjusteCajaModel
 )
 
 # Definir la zona horaria de Argentina
@@ -548,6 +548,10 @@ def obtener_dashboard_stats(db: Session = Depends(get_db)):
         "top_categorias": [{"categoria": c[0], "cantidad": c[1]} for c in top_categorias]
     }
 
+class AjusteCajaSchema(BaseModel):
+    metodo_pago: str  # "Efectivo" o "Mercado Pago"
+    saldo_real: float
+
 @app.get("/caja/saldos")
 def obtener_saldos_caja(db: Session = Depends(get_db)):
     ventas_ef = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
@@ -564,15 +568,54 @@ def obtener_saldos_caja(db: Session = Depends(get_db)):
     gastos_tj = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
         .filter(GastoModel.metodo_pago == 'Tarjeta').scalar()
 
+    aj_ef = db.query(AjusteCajaModel).filter(AjusteCajaModel.metodo_pago == 'Efectivo').first()
+    aj_mp = db.query(AjusteCajaModel).filter(AjusteCajaModel.metodo_pago == 'Mercado Pago').first()
+    aj_tj = db.query(AjusteCajaModel).filter(AjusteCajaModel.metodo_pago == 'Tarjeta').first()
+
+    offset_ef = aj_ef.monto_ajuste if aj_ef else 0.0
+    offset_mp = aj_mp.monto_ajuste if aj_mp else 0.0
+    offset_tj = aj_tj.monto_ajuste if aj_tj else 0.0
+
     return {
-        "efectivo_disponible": ventas_ef - gastos_ef,
-        "transferencia_disponible": ventas_mp - gastos_mp,
-        "tarjeta_disponible": ventas_tj - gastos_tj,
+        "efectivo_disponible": (ventas_ef - gastos_ef) + offset_ef,
+        "transferencia_disponible": (ventas_mp - gastos_mp) + offset_mp,
+        "tarjeta_disponible": (ventas_tj - gastos_tj) + offset_tj,
         "efectivo_ingresos": ventas_ef,
         "efectivo_gastos": gastos_ef,
         "transferencia_ingresos": ventas_mp,
         "transferencia_gastos": gastos_mp
     }
+
+@app.post("/caja/ajustar")
+def ajustar_saldo_caja(data: AjusteCajaSchema, db: Session = Depends(get_db)):
+    if data.metodo_pago == "Efectivo":
+        ventas = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+            .filter(VentaModel.metodo_pago == 'Efectivo').scalar()
+        gastos = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+            .filter(GastoModel.metodo_pago == 'Efectivo').scalar()
+    elif data.metodo_pago in ["Mercado Pago", "Transferencia"]:
+        ventas = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+            .filter(VentaModel.metodo_pago.in_(['Mercado Pago', 'Transferencia'])).scalar()
+        gastos = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+            .filter(GastoModel.metodo_pago.in_(['Mercado Pago', 'Transferencia'])).scalar()
+    else:
+        ventas = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+            .filter(VentaModel.metodo_pago == data.metodo_pago).scalar()
+        gastos = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+            .filter(GastoModel.metodo_pago == data.metodo_pago).scalar()
+
+    nuevo_ajuste = data.saldo_real - (ventas - gastos)
+    clave_metodo = "Mercado Pago" if data.metodo_pago in ["Mercado Pago", "Transferencia"] else data.metodo_pago
+
+    registro = db.query(AjusteCajaModel).filter(AjusteCajaModel.metodo_pago == clave_metodo).first()
+    if registro:
+        registro.monto_ajuste = nuevo_ajuste
+    else:
+        registro = AjusteCajaModel(metodo_pago=clave_metodo, monto_ajuste=nuevo_ajuste)
+        db.add(registro)
+
+    db.commit()
+    return {"status": "ok", "metodo_pago": clave_metodo, "saldo_real": data.saldo_real}
 
 @app.get("/ping")
 def ping():

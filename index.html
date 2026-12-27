@@ -132,11 +132,13 @@
                 <h3>💵 EFECTIVO DISPONIBLE</h3>
                 <p id="saldo-efectivo">$0.00</p>
                 <small id="detalle-efectivo" style="font-size:0.7rem; opacity:0.85;"></small>
+                <button type="button" onclick="ajustarSaldoCaja('Efectivo')" style="margin-top:8px; padding:4px 10px; font-size:0.75rem; background:rgba(255,255,255,0.2); color:white; border:1px solid rgba(255,255,255,0.4); border-radius:6px; cursor:pointer;">✏️ Ajustar</button>
             </div>
             <div class="kpi-card" style="background: #0288d1;">
                 <h3>📱 TRANSF. / MP DISPONIBLE</h3>
                 <p id="saldo-mp">$0.00</p>
                 <small id="detalle-mp" style="font-size:0.7rem; opacity:0.85;"></small>
+                <button type="button" onclick="ajustarSaldoCaja('Mercado Pago')" style="margin-top:8px; padding:4px 10px; font-size:0.75rem; background:rgba(255,255,255,0.2); color:white; border:1px solid rgba(255,255,255,0.4); border-radius:6px; cursor:pointer;">✏️ Ajustar</button>
             </div>
         </div>
             <div class="card">
@@ -1256,6 +1258,34 @@
         }
 
         cargarProductos();
+
+        async function ajustarSaldoCaja(metodoPago) {
+            const nombre = metodoPago === 'Efectivo' ? 'Efectivo' : 'Transferencia / MP';
+            const valor = prompt(`¿Cuánto dinero REAL tenés hoy en ${nombre}?`);
+            if (valor === null || valor.trim() === '') return;
+
+            const saldoReal = parseFloat(valor);
+            if (isNaN(saldoReal) || saldoReal < 0) {
+                showToast("⚠️ Ingresá un monto válido", true);
+                return;
+            }
+
+            try {
+                const res = await fetch(`${API_URL}/caja/ajustar`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        metodo_pago: metodoPago,
+                        saldo_real: saldoReal
+                    })
+                });
+
+                if (res.ok) {
+                    showToast(`✅ Saldo de ${nombre} ajustado a $${saldoReal.toFixed(2)}`);
+                    cargarSaldosCaja();
+                }
+            } catch (e) { console.error(e); }
+        }
     </script>
 </body>
 </html>

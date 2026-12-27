@@ -80,6 +80,13 @@ class GastoModel(Base):
     metodo_pago = Column(String, default="Efectivo")
     fecha = Column(DateTime, default=hora_argentina)
 
+class AjusteCajaModel(Base):
+    __tablename__ = "ajustes_caja"
+
+    id = Column(Integer, primary_key=True, index=True)
+    metodo_pago = Column(String, unique=True, nullable=False)
+    monto_ajuste = Column(Float, default=0.0)
+
 def get_db():
     db = SessionLocal()
     try:

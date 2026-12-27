@@ -114,6 +114,14 @@
                 <div class="btn-metodo" onclick="seleccionarMetodoPago('Tarjeta', this)">💳 Tarjeta</div>
             </div>
 
+            <div style="background: #fff3cd; border: 1px solid #ffe69c; border-radius: 8px; padding: 10px; margin-top: 10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; margin-bottom:6px;">
+                    <span>Total normal:</span>
+                    <strong id="pos-total-preview">$0.00</strong>
+                </div>
+                <label style="margin-top:0; font-size:0.85rem;">🏷️ Precio Promo / Total final (opcional):</label>
+                <input type="number" id="pos-total-override" placeholder="Dejar vacío para cobrar precio normal" style="margin-top:4px; padding:10px;">
+            </div>
             <button class="btn-success" style="margin-top: 10px;" onclick="procesarVenta()">Confirmar y Cobrar</button>
         </div>
 
@@ -862,6 +870,18 @@
             document.getElementById('grid-productos').innerHTML = html || 'No hay productos en esta categoría.';
         }
 
+        function actualizarTotalPreviewPOS() {
+            let total = 0;
+            for (let id in productosSeleccionados) {
+                if (productosSeleccionados[id] > 0) {
+                    const p = productosGlobales.find(x => x.id == id);
+                    if (p) total += p.precio_venta * productosSeleccionados[id];
+                }
+            }
+            const el = document.getElementById('pos-total-preview');
+            if (el) el.innerText = `$${total.toFixed(2)}`;
+        }
+
         function modificarCantidadVenta(id, cambio) {
             if (!productosSeleccionados[id]) productosSeleccionados[id] = 0;
             productosSeleccionados[id] += cambio;
@@ -873,6 +893,8 @@
             if (qtySpan) qtySpan.innerText = productosSeleccionados[id];
             if (productosSeleccionados[id] > 0) card.classList.add('selected');
             else card.classList.remove('selected');
+
+            actualizarTotalPreviewPOS();
         }
 
         async function procesarVenta() {
@@ -885,17 +907,28 @@
 
             if (items.length === 0) { showToast("⚠️ Selecciona al menos un producto", true); return; }
 
+            const overrideVal = document.getElementById('pos-total-override').value.trim();
+            const payload = {
+                items: items,
+                metodo_pago: metodoPagoSeleccionado
+            };
+            if (overrideVal !== "") {
+                payload.total_override = parseFloat(overrideVal);
+            }
+
             try {
                 const res = await fetch(`${API_URL}/ventas`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ items: items, metodo_pago: metodoPagoSeleccionado })
+                    body: JSON.stringify(payload)
                 });
 
                 if (res.ok) {
                     const data = await res.json();
                     showToast(`🎉 ¡Venta cobrada: $${data.total.toFixed(2)} (${metodoPagoSeleccionado})!`);
                     productosSeleccionados = {};
+                    document.getElementById('pos-total-override').value = '';
+                    actualizarTotalPreviewPOS();
                     cargarProductos();
                 }
             } catch (e) { console.error(e); }

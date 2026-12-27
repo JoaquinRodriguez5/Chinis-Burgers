@@ -63,6 +63,7 @@ class VentaCreateSchema(BaseModel):
     items: List[ItemVentaSchema]
     metodo_pago: Optional[str] = "Efectivo"
     fecha_custom: Optional[str] = None
+    total_override: Optional[float] = None
 
 class InsumoCreate(BaseModel):
     nombre: str
@@ -342,7 +343,8 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
             )
             db.add(detalle)
 
-        nueva_venta.total = total_venta
+        total_final = float(venta_data.total_override) if (venta_data.total_override is not None and venta_data.total_override >= 0) else total_venta
+        nueva_venta.total = total_final
         db.commit()
         db.refresh(nueva_venta)
 
@@ -359,7 +361,7 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
                     msg_telegram += f"• *{item.cantidad}x* {prod.nombre}\n"
 
             msg_telegram += f"----------------------------\n"
-            msg_telegram += f"💰 *TOTAL:* ${total_venta:.2f}"
+            msg_telegram += f"💰 *TOTAL:* ${total_final:.2f}"
 
             enviar_notificacion_telegram(msg_telegram)
         except Exception as err_tg:

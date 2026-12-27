@@ -90,6 +90,7 @@ class GastoCreate(BaseModel):
     concepto: str
     monto: float
     tipo: str
+    metodo_pago: Optional[str] = "Efectivo"
     fecha_custom: Optional[str] = None
 
 
@@ -277,6 +278,7 @@ def crear_gasto(gasto_data: GastoCreate, db: Session = Depends(get_db)):
         concepto=gasto_data.concepto,
         monto=gasto_data.monto,
         tipo=gasto_data.tipo,
+        metodo_pago=gasto_data.metodo_pago or "Efectivo",
         fecha=fecha_gasto
     )
     db.add(nuevo_gasto)
@@ -544,6 +546,32 @@ def obtener_dashboard_stats(db: Session = Depends(get_db)):
         "ganancia_neta_hoy": ganancia_neta_hoy,
         "top_productos": [{"nombre": p[0], "cantidad": p[1]} for p in top_productos],
         "top_categorias": [{"categoria": c[0], "cantidad": c[1]} for c in top_categorias]
+    }
+
+@app.get("/caja/saldos")
+def obtener_saldos_caja(db: Session = Depends(get_db)):
+    ventas_ef = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+        .filter(VentaModel.metodo_pago == 'Efectivo').scalar()
+    ventas_mp = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+        .filter(VentaModel.metodo_pago.in_(['Mercado Pago', 'Transferencia'])).scalar()
+    ventas_tj = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+        .filter(VentaModel.metodo_pago == 'Tarjeta').scalar()
+
+    gastos_ef = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+        .filter(GastoModel.metodo_pago == 'Efectivo').scalar()
+    gastos_mp = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+        .filter(GastoModel.metodo_pago.in_(['Mercado Pago', 'Transferencia'])).scalar()
+    gastos_tj = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0))\
+        .filter(GastoModel.metodo_pago == 'Tarjeta').scalar()
+
+    return {
+        "efectivo_disponible": ventas_ef - gastos_ef,
+        "transferencia_disponible": ventas_mp - gastos_mp,
+        "tarjeta_disponible": ventas_tj - gastos_tj,
+        "efectivo_ingresos": ventas_ef,
+        "efectivo_gastos": gastos_ef,
+        "transferencia_ingresos": ventas_mp,
+        "transferencia_gastos": gastos_mp
     }
 
 @app.get("/ping")

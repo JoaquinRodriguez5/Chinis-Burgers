@@ -77,6 +77,7 @@ class GastoModel(Base):
     concepto = Column(String, nullable=False)
     monto = Column(Float, nullable=False)
     tipo = Column(String, default="General")
+    metodo_pago = Column(String, default="Efectivo")
     fecha = Column(DateTime, default=hora_argentina)
 
 def get_db():
@@ -93,6 +94,7 @@ def init_db():
             conn.execute(text("ALTER TABLE ventas ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR DEFAULT 'Efectivo';"))
             conn.execute(text("ALTER TABLE productos ADD COLUMN IF NOT EXISTS categoria VARCHAR DEFAULT 'Otros';"))
             conn.execute(text("ALTER TABLE insumos ADD COLUMN IF NOT EXISTS stock_minimo FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE gastos ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR DEFAULT 'Efectivo';"))
             conn.commit()
         except Exception as e:
             print("Verificación de columnas SQL:", e)

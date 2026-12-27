@@ -127,6 +127,18 @@
 
         <!-- VISTA DE GASTOS CON FECHA PERSONALIZADA -->
         <div id="sec-gastos" class="section">
+            <div class="kpi-container">
+                <div class="kpi-card" style="background: #2e7d32;">
+                <h3>💵 EFECTIVO DISPONIBLE</h3>
+                <p id="saldo-efectivo">$0.00</p>
+                <small id="detalle-efectivo" style="font-size:0.7rem; opacity:0.85;"></small>
+            </div>
+            <div class="kpi-card" style="background: #0288d1;">
+                <h3>📱 TRANSF. / MP DISPONIBLE</h3>
+                <p id="saldo-mp">$0.00</p>
+                <small id="detalle-mp" style="font-size:0.7rem; opacity:0.85;"></small>
+            </div>
+        </div>
             <div class="card">
                 <h2>💸 Cargar Gasto (Luz, Alquiler, Sueldos)</h2>
                 <label>Concepto / Detalle</label>
@@ -142,6 +154,13 @@
                     <option value="Sueldos">Sueldos / Personal</option>
                     <option value="Insumos Limpieza">Limpieza / Descartables</option>
                     <option value="Otros">Otros</option>
+                </select>
+
+                <label>¿De dónde salió la plata?</label>
+                <select id="gasto-metodo-pago">
+                    <option value="Efectivo">💵 Efectivo</option>
+                    <option value="Mercado Pago">📱 Transferencia / Mercado Pago</option>
+                    <option value="Tarjeta">💳 Tarjeta</option>
                 </select>
 
                 <label>Fecha del Gasto (Opcional - Si fue en el pasado):</label>
@@ -424,7 +443,19 @@
             renderizarGridPOS();
         }
 
+        async function cargarSaldosCaja() {
+            try {
+                const res = await fetch(`${API_URL}/caja/saldos`);
+                const s = await res.json();
+                document.getElementById('saldo-efectivo').innerText = `$${s.efectivo_disponible.toFixed(2)}`;
+                document.getElementById('detalle-efectivo').innerText = `Ing: $${s.efectivo_ingresos.toFixed(0)} | Gto: $${s.efectivo_gastos.toFixed(0)}`;
+                document.getElementById('saldo-mp').innerText = `$${s.transferencia_disponible.toFixed(2)}`;
+                document.getElementById('detalle-mp').innerText = `Ing: $${s.transferencia_ingresos.toFixed(0)} | Gto: $${s.transferencia_gastos.toFixed(0)}`;
+            } catch (e) { console.error(e); }
+        }
+
         async function cargarGastos() {
+            cargarSaldosCaja();
             try {
                 const res = await fetch(`${API_URL}/gastos`);
                 const gastos = await res.json();
@@ -432,11 +463,13 @@
 
                 gastos.forEach(g => {
                     const fechaFmt = new Date(g.fecha).toLocaleDateString('es-AR');
+                    const medio = g.metodo_pago || 'Efectivo';
+                    const icono = medio === 'Efectivo' ? '💵' : (medio === 'Tarjeta' ? '💳' : '📱');
                     html += `
                         <div class="list-item">
                             <div>
                                 <strong>${g.concepto}</strong> <small>(${g.tipo})</small><br>
-                                <small style="color: #666;">Fecha: ${fechaFmt}</small>
+                                <small style="color: #666;">${fechaFmt} · ${icono} ${medio}</small>
                             </div>
                             <div class="actions" style="align-items: center;">
                                 <strong style="color: var(--danger); margin-right: 5px;">-$${g.monto.toFixed(2)}</strong>
@@ -446,8 +479,7 @@
                 });
 
                 document.getElementById('lista-gastos').innerHTML = html || 'No hay gastos registrados.';
-                
-                // Setear fecha actual en input custom
+
                 const now = new Date();
                 now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
                 document.getElementById('gasto-fecha-custom').value = now.toISOString().slice(0, 16);
@@ -458,6 +490,7 @@
             const concepto = document.getElementById('gasto-concepto').value.trim();
             const monto = parseFloat(document.getElementById('gasto-monto').value);
             const tipo = document.getElementById('gasto-tipo').value;
+            const metodoPago = document.getElementById('gasto-metodo-pago').value;
             const fechaCustom = document.getElementById('gasto-fecha-custom').value;
 
             if (!concepto || isNaN(monto) || monto <= 0) {
@@ -473,12 +506,13 @@
                         concepto: concepto,
                         monto: monto,
                         tipo: tipo,
+                        metodo_pago: metodoPago,
                         fecha_custom: fechaCustom || null
                     })
                 });
 
                 if (res.ok) {
-                    showToast("✅ Gasto registrado");
+                    showToast(`✅ Gasto descontado de ${metodoPago}`);
                     document.getElementById('gasto-concepto').value = '';
                     document.getElementById('gasto-monto').value = '';
                     cargarGastos();

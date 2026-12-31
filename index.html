@@ -7,7 +7,7 @@
 
     <!-- PWA Metas y Manifest -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1d3557">
+    <meta name="theme-color" content="#140f0c">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Chinis Burgers">
@@ -84,9 +84,83 @@
         nav div { text-align: center; font-size: 0.7rem; color: #666; cursor: pointer; }
         nav div.active { color: var(--primary); font-weight: bold; }
         nav div span { display: block; font-size: 1.1rem; }
+
+        /* PANTALLA DE CARGA (SPLASH SCREEN) */
+        #splash-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #2b1a12 0%, #140f0c 70%, #0b0806 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 99999;
+            transition: opacity 0.45s ease, visibility 0.45s ease;
+        }
+        #splash-screen.oculto {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .splash-logo {
+            width: 155px;
+            height: 155px;
+            border-radius: 50%;
+            object-fit: cover;
+            box-shadow: 0 0 35px rgba(255, 209, 92, 0.35);
+            border: 3px solid rgba(255, 209, 92, 0.8);
+            animation: splashPulse 1.8s ease-in-out infinite;
+        }
+        .splash-titulo {
+            color: #ffffff;
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin-top: 18px;
+            letter-spacing: 0.5px;
+        }
+        .splash-sub {
+            color: #cbd5e1;
+            font-size: 0.85rem;
+            margin-top: 4px;
+            margin-bottom: 22px;
+        }
+        .splash-barra-bg {
+            width: 180px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .splash-barra-fill {
+            height: 100%;
+            width: 45%;
+            background: linear-gradient(90deg, #e53935, #ffd15c);
+            border-radius: 999px;
+            animation: splashCarga 1.2s ease-in-out infinite;
+        }
+        @keyframes splashPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.04); }
+        }
+        @keyframes splashCarga {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(300%); }
+        }
     </style>
 </head>
 <body>
+
+    <div id="splash-screen">
+        <img src="logo.png" alt="Chini's Burgers" class="splash-logo">
+        <div class="splash-titulo">Chini's Burgers</div>
+        <div class="splash-sub">Cargando sistema...</div>
+        <div class="splash-barra-bg">
+            <div class="splash-barra-fill"></div>
+        </div>
+    </div>
 
     <header>🍔 Chinis Burgers</header>
     <div id="toast-container"></div>
@@ -1286,6 +1360,13 @@
                 }
             } catch (e) { console.error(e); }
         }
+
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const splash = document.getElementById('splash-screen');
+                if (splash) splash.classList.add('oculto');
+            }, 600);
+        });
     </script>
 </body>
 </html>

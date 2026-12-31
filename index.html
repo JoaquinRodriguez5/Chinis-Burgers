@@ -163,7 +163,11 @@
         </div>
     </div>
 
-    <header>🍔 Chinis Burgers</header>
+    <header>Chinis Burgers</header>
+    <div id="barra-turno" style="background:#2b1a12; color:#fff; padding:8px 14px; font-size:0.82rem; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,209,92,0.3);">
+        <span id="estado-turno-texto">Verificando turno...</span>
+        <button id="btn-accion-turno" type="button" onclick="abrirModalTurno()" style="width:auto; margin:0; padding:5px 10px; font-size:0.78rem; background:#e63946; border-radius:6px;">Abrir Turno</button>
+    </div>
     <div id="toast-container"></div>
 
     <div class="container">
@@ -254,6 +258,15 @@
 
         <!-- VISTA DE CALENDARIO Y BUSCADOR REALTIME -->
         <div id="sec-calendario" class="section">
+            <div class="card">
+                <h2>🕒 Turnos por Día (Apertura y Cierre)</h2>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="date" id="filtro-fecha-turno" style="margin-top:0;">
+                    <button type="button" onclick="cargarTurnos()" style="width:auto; margin-top:0; padding:12px 14px;">Buscar</button>
+                </div>
+                <div id="lista-turnos" style="margin-top:10px;"></div>
+                <div id="detalle-turno-box" style="display:none; margin-top:12px; padding:12px; background:#f8f9fa; border:1px solid #ddd; border-radius:8px;"></div>
+            </div>
             <div class="card">
                 <h2>🔍 Buscar Ventas en el Historial</h2>
                 
@@ -452,6 +465,26 @@
         </div>
     </div>
 
+    <div id="modal-turno-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); z-index:99998; justify-content:center; align-items:center; padding:15px;">
+        <div class="card" style="width:100%; max-width:360px; background:#fff;">
+            <h2 id="modal-turno-titulo" style="text-align:center;">🔓 Abrir Turno</h2>
+            <label>Usuario</label>
+            <input type="text" id="turno-usuario" placeholder="Ej: admin o caja" autocomplete="username">
+            <label>Contraseña</label>
+            <input type="password" id="turno-password" placeholder="Contraseña" autocomplete="current-password">
+            <div id="turno-caja-inicial-box">
+                <label>Caja inicial en efectivo ($)</label>
+                <input type="number" id="turno-caja-inicial" value="0" step="0.01">
+            </div>
+            <div id="turno-notas-box" style="display:none;">
+                <label>Notas de cierre (opcional)</label>
+                <input type="text" id="turno-notas" placeholder="Ej: Todo ok, se pagó a empleados">
+            </div>
+            <button type="button" class="btn-success" id="btn-confirmar-turno" onclick="confirmarAccionTurno()">Confirmar</button>
+            <button type="button" style="background:#6c757d;" onclick="document.getElementById('modal-turno-overlay').style.display='none'">Cancelar</button>
+        </div>
+    </div>
+
     <!-- NAVEGACIÓN -->
     <nav>
         <div class="nav-item active" onclick="cambiarSeccion('sec-ventas', this)"><span>🛒</span>Vender</div>
@@ -608,6 +641,7 @@
         // --- BUSCADOR GLOBAL Y HISTORIAL ---
         async function inicializarCalendario() {
             document.getElementById('input-buscar-venta').value = '';
+            cargarTurnos();
             await cargarUltimasVentasGlobales();
             await prepararFormularioVentaManual();
         }
@@ -1368,6 +1402,117 @@
                 if (splash) splash.classList.add('oculto');
             }, 600);
         });
+
+        let turnoActivoActual = null;
+
+        async function verificarTurnoActivo() {
+            try {
+                const res = await fetch(`${API_URL}/turno/activo`);
+                const data = await res.json();
+                const texto = document.getElementById('estado-turno-texto');
+                const btn = document.getElementById('btn-accion-turno');
+
+                if (data.activo) {
+                    turnoActivoActual = data.turno;
+                    texto.innerText = `🟢 Turno #${data.turno.id} (${data.turno.usuario}) · Abrió ${data.turno.fecha_apertura}`;
+                    btn.innerText = "Cerrar Turno";
+                    btn.style.background = "#e63946";
+                } else {
+                    turnoActivoActual = null;
+                    texto.innerText = "🔴 Turno cerrado";
+                    btn.innerText = "Abrir Turno";
+                    btn.style.background = "#2a9d8f";
+                    abrirModalTurno();
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        function abrirModalTurno() {
+            const esCerrar = !!turnoActivoActual;
+            document.getElementById('modal-turno-titulo').innerText = esCerrar ? "🔒 Cerrar Turno" : "🔓 Abrir Turno";
+            document.getElementById('turno-caja-inicial-box').style.display = esCerrar ? "none" : "block";
+            document.getElementById('turno-notas-box').style.display = esCerrar ? "block" : "none";
+            document.getElementById('turno-password').value = "";
+            document.getElementById('modal-turno-overlay').style.display = "flex";
+        }
+
+        async function confirmarAccionTurno() {
+            const usuario = document.getElementById('turno-usuario').value.trim();
+            const password = document.getElementById('turno-password').value;
+            if (!usuario || !password) {
+                showToast("⚠️ Ingresá usuario y contraseña", true);
+                return;
+            }
+
+            const esCerrar = !!turnoActivoActual;
+            const url = esCerrar ? `${API_URL}/turno/cerrar` : `${API_URL}/turno/abrir`;
+            const body = esCerrar
+                ? { usuario, password, notas_cierre: document.getElementById('turno-notas').value }
+                : { usuario, password, caja_inicial: parseFloat(document.getElementById('turno-caja-inicial').value) || 0 };
+
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast(`⚠️ ${data.detail || 'Error de autenticación'}`, true);
+                    return;
+                }
+                document.getElementById('modal-turno-overlay').style.display = "none";
+                showToast(esCerrar ? "🔒 Turno cerrado y guardado" : "🔓 Turno abierto");
+                verificarTurnoActivo();
+            } catch (e) { showToast("⚠️ Error de conexión", true); }
+        }
+
+        async function cargarTurnos() {
+            const fecha = document.getElementById('filtro-fecha-turno').value;
+            const url = fecha ? `${API_URL}/turnos?fecha=${fecha}` : `${API_URL}/turnos`;
+            try {
+                const res = await fetch(url);
+                const turnos = await res.json();
+                if (!turnos.length) {
+                    document.getElementById('lista-turnos').innerHTML = "<small>No hay turnos registrados para esa fecha.</small>";
+                    return;
+                }
+                document.getElementById('lista-turnos').innerHTML = turnos.map(t => `
+                    <div class="list-item" style="cursor:pointer;" onclick="verDetalleTurno(${t.id})">
+                        <div>
+                            <strong>Turno #${t.id} · ${t.usuario}</strong> (${t.estado})<br>
+                            <small>Abrió: ${t.fecha_apertura} | Cerró: ${t.fecha_cierre}</small>
+                        </div>
+                        <div style="text-align:right;">
+                            <strong style="color:var(--success);">$${t.total_ventas.toFixed(2)}</strong><br>
+                            <small style="color:var(--danger);">Gtos: $${t.total_gastos.toFixed(2)}</small>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        async function verDetalleTurno(id) {
+            try {
+                const res = await fetch(`${API_URL}/turnos/${id}`);
+                const d = await res.json();
+                const prods = d.resumen_productos.map(p => `<li>${p.cantidad}x ${p.nombre}</li>`).join('') || '<li>Sin ventas</li>';
+                const box = document.getElementById('detalle-turno-box');
+                box.innerHTML = `
+                    <strong>📋 Resumen Turno #${d.id} (${d.usuario})</strong><br>
+                    <small>Apertura: ${d.fecha_apertura} · Cierre: ${d.fecha_cierre}</small><hr style="margin:8px 0;">
+                    <div><strong>Total vendido:</strong> $${d.total_ventas.toFixed(2)}</div>
+                    <small>💵 Efectivo: $${d.total_efectivo.toFixed(2)} | 📱 MP/Transf: $${d.total_mp.toFixed(2)} | 💳 Tarjeta: $${d.total_tarjeta.toFixed(2)}</small>
+                    <div style="margin-top:6px;"><strong>¿Se pagó a empleados?</strong> ${d.se_pago_empleados ? `Sí ($${d.monto_sueldos.toFixed(2)})` : 'No registrado'}</div>
+                    <div><strong>Gastos totales del turno:</strong> $${d.total_gastos.toFixed(2)}</div>
+                    ${d.notas_cierre ? `<div style="margin-top:4px;"><small><strong>Notas:</strong> ${d.notas_cierre}</small></div>` : ''}
+                    <div style="margin-top:8px;"><strong>Qué se vendió:</strong><ul style="margin-left:18px; font-size:0.85rem;">${prods}</ul></div>
+                `;
+                box.style.display = "block";
+            } catch (e) { console.error(e); }
+        }
+
+        verificarTurnoActivo();
     </script>
 </body>
 </html>

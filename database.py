@@ -54,6 +54,7 @@ class VentaModel(Base):
     fecha = Column(DateTime, default=hora_argentina)
     total = Column(Float, default=0.0)
     metodo_pago = Column(String, default="Efectivo")
+    turno_id = Column(Integer, ForeignKey("turnos.id"), nullable=True)
 
     detalles = relationship("VentaDetalleModel", back_populates="venta", cascade="all, delete-orphan")
 
@@ -79,6 +80,7 @@ class GastoModel(Base):
     tipo = Column(String, default="General")
     metodo_pago = Column(String, default="Efectivo")
     fecha = Column(DateTime, default=hora_argentina)
+    turno_id = Column(Integer, ForeignKey("turnos.id"), nullable=True)
 
 class AjusteCajaModel(Base):
     __tablename__ = "ajustes_caja"
@@ -86,6 +88,17 @@ class AjusteCajaModel(Base):
     id = Column(Integer, primary_key=True, index=True)
     metodo_pago = Column(String, unique=True, nullable=False)
     monto_ajuste = Column(Float, default=0.0)
+
+class TurnoModel(Base):
+    __tablename__ = "turnos"
+
+    id = Column(Integer, primary_key=True, index=True)
+    usuario = Column(String, nullable=False)
+    fecha_apertura = Column(DateTime, default=hora_argentina)
+    fecha_cierre = Column(DateTime, nullable=True)
+    estado = Column(String, default="ABIERTO")  # "ABIERTO" o "CERRADO"
+    caja_inicial = Column(Float, default=0.0)
+    notas_cierre = Column(String, nullable=True)
 
 def get_db():
     db = SessionLocal()
@@ -102,6 +115,8 @@ def init_db():
             conn.execute(text("ALTER TABLE productos ADD COLUMN IF NOT EXISTS categoria VARCHAR DEFAULT 'Otros';"))
             conn.execute(text("ALTER TABLE insumos ADD COLUMN IF NOT EXISTS stock_minimo FLOAT DEFAULT 0.0;"))
             conn.execute(text("ALTER TABLE gastos ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR DEFAULT 'Efectivo';"))
+            conn.execute(text("ALTER TABLE ventas ADD COLUMN IF NOT EXISTS turno_id INTEGER;"))
+            conn.execute(text("ALTER TABLE gastos ADD COLUMN IF NOT EXISTS turno_id INTEGER;"))
             conn.commit()
         except Exception as e:
             print("Verificación de columnas SQL:", e)

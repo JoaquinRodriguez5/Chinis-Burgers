@@ -14,11 +14,22 @@ from pydantic import BaseModel
 from database import (
     get_db, init_db, 
     InsumoModel, ProductoModel, RecetaModel, 
-    VentaModel, VentaDetalleModel, GastoModel, AjusteCajaModel
+    VentaModel, VentaDetalleModel, GastoModel, AjusteCajaModel, TurnoModel
 )
 
 # Definir la zona horaria de Argentina
 ARG_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
+
+USUARIOS_TURNOS = {
+    "admin": os.getenv("TURNO_PASS_ADMIN", "admin"),
+    "caja": os.getenv("TURNO_PASS_CAJA", "1234"),
+}
+
+def validar_credenciales(usuario: str, password: str):
+    u = usuario.strip().lower()
+    if u not in USUARIOS_TURNOS or USUARIOS_TURNOS[u] != password:
+        raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
+    return u
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
@@ -93,6 +104,15 @@ class GastoCreate(BaseModel):
     metodo_pago: Optional[str] = "Efectivo"
     fecha_custom: Optional[str] = None
 
+class TurnoAbrirSchema(BaseModel):
+    usuario: str
+    password: str
+    caja_inicial: float = 0.0
+
+class TurnoCerrarSchema(BaseModel):
+    usuario: str
+    password: str
+    notas_cierre: Optional[str] = ""
 
 # ==========================================
 # ENDPOINTS - INSUMOS (INVENTARIO)
@@ -281,6 +301,8 @@ def crear_gasto(gasto_data: GastoCreate, db: Session = Depends(get_db)):
         metodo_pago=gasto_data.metodo_pago or "Efectivo",
         fecha=fecha_gasto
     )
+    turno_activo = db.query(TurnoModel).filter(TurnoModel.estado == "ABIERTO").order_by(TurnoModel.id.desc()).first()
+    nuevo_gasto.turno_id = turno_activo.id if turno_activo else None
     db.add(nuevo_gasto)
     db.commit()
     db.refresh(nuevo_gasto)
@@ -316,6 +338,8 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
         nueva_venta.total = 0.0
         nueva_venta.metodo_pago = getattr(venta_data, 'metodo_pago', 'Efectivo') or 'Efectivo'
         
+        turno_activo = db.query(TurnoModel).filter(TurnoModel.estado == "ABIERTO").order_by(TurnoModel.id.desc()).first()
+        nueva_venta.turno_id = turno_activo.id if turno_activo else None
         db.add(nueva_venta)
         db.flush()  # Asigna ID a nueva_venta
 
@@ -616,6 +640,156 @@ def ajustar_saldo_caja(data: AjusteCajaSchema, db: Session = Depends(get_db)):
 
     db.commit()
     return {"status": "ok", "metodo_pago": clave_metodo, "saldo_real": data.saldo_real}
+
+# ==========================================
+# ENDPOINTS - APERTURA Y CIERRE DE TURNOS
+# ==========================================
+
+@app.get("/turno/activo")
+def obtener_turno_activo(db: Session = Depends(get_db)):
+    turno = db.query(TurnoModel).filter(TurnoModel.estado == "ABIERTO").order_by(TurnoModel.id.desc()).first()
+    if not turno:
+        return {"activo": False, "turno": None}
+    return {
+        "activo": True,
+        "turno": {
+            "id": turno.id,
+            "usuario": turno.usuario,
+            "fecha_apertura": turno.fecha_apertura.strftime("%d/%m/%Y %H:%M") if turno.fecha_apertura else "",
+            "caja_inicial": turno.caja_inicial,
+            "estado": turno.estado
+        }
+    }
+
+@app.post("/turno/abrir")
+def abrir_turno(data: TurnoAbrirSchema, db: Session = Depends(get_db)):
+    usuario_ok = validar_credenciales(data.usuario, data.password)
+    existente = db.query(TurnoModel).filter(TurnoModel.estado == "ABIERTO").first()
+    if existente:
+        raise HTTPException(status_code=400, detail=f"Ya hay un turno abierto (#{existente.id}) por {existente.usuario}")
+
+    nuevo = TurnoModel(
+        usuario=usuario_ok,
+        fecha_apertura=datetime.now(ARG_TZ),
+        estado="ABIERTO",
+        caja_inicial=float(data.caja_inicial or 0.0)
+    )
+    db.add(nuevo)
+    db.commit()
+    db.refresh(nuevo)
+    return {
+        "status": "ok",
+        "turno": {
+            "id": nuevo.id,
+            "usuario": nuevo.usuario,
+            "fecha_apertura": nuevo.fecha_apertura.strftime("%d/%m/%Y %H:%M"),
+            "caja_inicial": nuevo.caja_inicial,
+            "estado": nuevo.estado
+        }
+    }
+
+@app.post("/turno/cerrar")
+def cerrar_turno(data: TurnoCerrarSchema, db: Session = Depends(get_db)):
+    validar_credenciales(data.usuario, data.password)
+    turno = db.query(TurnoModel).filter(TurnoModel.estado == "ABIERTO").order_by(TurnoModel.id.desc()).first()
+    if not turno:
+        raise HTTPException(status_code=400, detail="No hay ningún turno abierto para cerrar")
+
+    turno.fecha_cierre = datetime.now(ARG_TZ)
+    turno.estado = "CERRADO"
+    turno.notas_cierre = data.notas_cierre or ""
+    db.commit()
+    return {"status": "ok", "turno_id": turno.id, "fecha_cierre": turno.fecha_cierre.strftime("%d/%m/%Y %H:%M")}
+
+@app.get("/turnos")
+def listar_turnos(fecha: Optional[str] = None, db: Session = Depends(get_db)):
+    query = db.query(TurnoModel)
+    if fecha:
+        try:
+            f = datetime.strptime(fecha, "%Y-%m-%d").date()
+            query = query.filter(
+                TurnoModel.fecha_apertura >= datetime.combine(f, time.min),
+                TurnoModel.fecha_apertura <= datetime.combine(f, time.max)
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Formato de fecha inválido (YYYY-MM-DD)")
+
+    turnos = query.order_by(TurnoModel.fecha_apertura.desc()).limit(60).all()
+    resultado = []
+    for t in turnos:
+        total_ventas = db.query(func.coalesce(func.sum(VentaModel.total), 0.0)).filter(VentaModel.turno_id == t.id).scalar()
+        total_gastos = db.query(func.coalesce(func.sum(GastoModel.monto), 0.0)).filter(GastoModel.turno_id == t.id).scalar()
+        resultado.append({
+            "id": t.id,
+            "usuario": t.usuario,
+            "estado": t.estado,
+            "fecha_apertura": t.fecha_apertura.strftime("%d/%m/%Y %H:%M") if t.fecha_apertura else "-",
+            "fecha_cierre": t.fecha_cierre.strftime("%d/%m/%Y %H:%M") if t.fecha_cierre else "En curso",
+            "caja_inicial": t.caja_inicial,
+            "total_ventas": float(total_ventas),
+            "total_gastos": float(total_gastos)
+        })
+    return resultado
+
+@app.get("/turnos/{turno_id}")
+def detalle_turno(turno_id: int, db: Session = Depends(get_db)):
+    t = db.query(TurnoModel).filter(TurnoModel.id == turno_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+
+    ventas = db.query(VentaModel).filter(VentaModel.turno_id == t.id).order_by(VentaModel.fecha.desc()).all()
+    gastos = db.query(GastoModel).filter(GastoModel.turno_id == t.id).order_by(GastoModel.fecha.desc()).all()
+
+    total_ef = sum(v.total for v in ventas if v.metodo_pago == "Efectivo")
+    total_mp = sum(v.total for v in ventas if v.metodo_pago in ["Mercado Pago", "Transferencia"])
+    total_tj = sum(v.total for v in ventas if v.metodo_pago == "Tarjeta")
+
+    ventas_lista = []
+    resumen_productos = {}
+    for v in ventas:
+        detalles = db.query(VentaDetalleModel, ProductoModel)\
+            .join(ProductoModel, VentaDetalleModel.producto_id == ProductoModel.id)\
+            .filter(VentaDetalleModel.venta_id == v.id).all()
+        items = []
+        for d, p in detalles:
+            items.append({"producto": p.nombre, "cantidad": d.cantidad, "subtotal": d.subtotal})
+            resumen_productos[p.nombre] = resumen_productos.get(p.nombre, 0) + d.cantidad
+        ventas_lista.append({
+            "id": v.id,
+            "hora": v.fecha.strftime("%H:%M") if v.fecha else "",
+            "metodo_pago": v.metodo_pago or "Efectivo",
+            "total": v.total,
+            "items": items
+        })
+
+    gastos_lista = [{
+        "concepto": g.concepto,
+        "tipo": g.tipo,
+        "metodo_pago": g.metodo_pago or "Efectivo",
+        "monto": g.monto
+    } for g in gastos]
+
+    sueldos_pagados = [g for g in gastos_lista if "sueldo" in g["tipo"].lower() or "sueldo" in g["concepto"].lower()]
+
+    return {
+        "id": t.id,
+        "usuario": t.usuario,
+        "estado": t.estado,
+        "fecha_apertura": t.fecha_apertura.strftime("%d/%m/%Y %H:%M") if t.fecha_apertura else "-",
+        "fecha_cierre": t.fecha_cierre.strftime("%d/%m/%Y %H:%M") if t.fecha_cierre else "En curso",
+        "caja_inicial": t.caja_inicial,
+        "notas_cierre": t.notas_cierre or "",
+        "total_ventas": float(total_ef + total_mp + total_tj),
+        "total_efectivo": float(total_ef),
+        "total_mp": float(total_mp),
+        "total_tarjeta": float(total_tj),
+        "total_gastos": float(sum(g["monto"] for g in gastos_lista)),
+        "se_pago_empleados": len(sueldos_pagados) > 0,
+        "monto_sueldos": float(sum(g["monto"] for g in sueldos_pagados)),
+        "resumen_productos": [{"nombre": k, "cantidad": v} for k, v in sorted(resumen_productos.items(), key=lambda x: x[1], reverse=True)],
+        "ventas": ventas_lista,
+        "gastos": gastos_lista
+    }
 
 @app.get("/ping")
 def ping():

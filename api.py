@@ -669,7 +669,7 @@ def abrir_turno(data: TurnoAbrirSchema, db: Session = Depends(get_db)):
 
     nuevo = TurnoModel(
         usuario=usuario_ok,
-        fecha_apertura=datetime.now(ARG_TZ),
+        fecha_apertura=datetime.now(ARG_TZ).replace(tzinfo=None),
         estado="ABIERTO",
         caja_inicial=float(data.caja_inicial or 0.0)
     )
@@ -694,7 +694,7 @@ def cerrar_turno(data: TurnoCerrarSchema, db: Session = Depends(get_db)):
     if not turno:
         raise HTTPException(status_code=400, detail="No hay ningún turno abierto para cerrar")
 
-    turno.fecha_cierre = datetime.now(ARG_TZ)
+    turno.fecha_cierre = datetime.now(ARG_TZ).replace(tzinfo=None)
     turno.estado = "CERRADO"
     turno.notas_cierre = data.notas_cierre or ""
     db.commit()

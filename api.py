@@ -21,8 +21,7 @@ from database import (
 ARG_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
 
 USUARIOS_TURNOS = {
-    "admin": os.getenv("TURNO_PASS_ADMIN", "admin"),
-    "caja": os.getenv("TURNO_PASS_CAJA", "1234"),
+    "admin": os.getenv("TURNO_PASS_ADMIN", "1234"),
 }
 
 def validar_credenciales(usuario: str, password: str):

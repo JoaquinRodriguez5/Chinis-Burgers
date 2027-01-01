@@ -192,6 +192,7 @@ def listar_productos(db: Session = Depends(get_db)):
         receta_items = db.query(RecetaModel, InsumoModel)\
             .join(InsumoModel, RecetaModel.insumo_id == InsumoModel.id)\
             .filter(RecetaModel.producto_id == p.id).all()
+        ingredientes = [ins.nombre for _, ins in receta_items]
         
         costo_receta = 0.0
         receta_lista = []
@@ -204,7 +205,8 @@ def listar_productos(db: Session = Depends(get_db)):
                 "unidad_medida": ins.unidad_medida,
                 "cantidad_utilizada": r.cantidad_utilizada,
                 "costo_unitario_insumo": ins.costo_unitario,
-                "costo_total_ingrediente": costo_ingrediente
+                "costo_total_ingrediente": costo_ingrediente,
+                "ingredientes": ingredientes
             })
 
         ganancia_bruta = p.precio_venta - costo_receta

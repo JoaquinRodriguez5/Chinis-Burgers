@@ -1746,9 +1746,24 @@
         function abrirModalNota(id, nombre) {
             prodIdNotaActual = id;
             document.getElementById('modal-nota-titulo').innerText = `📝 ${nombre}`;
+
+            const prod = productosGlobales.find(x => x.id == id);
+            const ingredientes = (prod && Array.isArray(prod.ingredientes)) ? prod.ingredientes : [];
+            const contChips = document.getElementById('chips-notas-rapidas');
+
+            if (ingredientes.length > 0) {
+                contChips.innerHTML = ingredientes.map(ing => {
+                    const label = `Sin ${ing}`;
+                    return `<button type="button" class="chip-nota" onclick="toggleChipNota(this)">${label}</button>`;
+                }).join('');
+            } else {
+                contChips.innerHTML = '<small style="color:#64748b;">Este producto no tiene ingredientes cargados en su receta.</small>';
+            }
+
             const actual = (notasProductos[id] || '').split(',').map(s => s.trim()).filter(Boolean);
-            const chips = Array.from(document.querySelectorAll('#chips-notas-rapidas .chip-nota'));
+            const chips = Array.from(contChips.querySelectorAll('.chip-nota'));
             const textosChips = chips.map(c => c.innerText.trim());
+
             chips.forEach(c => {
                 c.classList.toggle('active', actual.includes(c.innerText.trim()));
             });

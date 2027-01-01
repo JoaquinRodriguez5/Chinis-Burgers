@@ -55,6 +55,8 @@ class VentaModel(Base):
     total = Column(Float, default=0.0)
     metodo_pago = Column(String, default="Efectivo")
     turno_id = Column(Integer, ForeignKey("turnos.id"), nullable=True)
+    pago_efectivo = Column(Float, default=0.0)
+    pago_mp = Column(Float, default=0.0)
 
     detalles = relationship("VentaDetalleModel", back_populates="venta", cascade="all, delete-orphan")
 
@@ -67,6 +69,7 @@ class VentaDetalleModel(Base):
     cantidad = Column(Integer, nullable=False)
     precio_unitario = Column(Float, nullable=False)
     subtotal = Column(Float, nullable=False)
+    notas = Column(String, default="")
 
     venta = relationship("VentaModel", back_populates="detalles")
     producto = relationship("ProductoModel")
@@ -117,6 +120,9 @@ def init_db():
             conn.execute(text("ALTER TABLE gastos ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR DEFAULT 'Efectivo';"))
             conn.execute(text("ALTER TABLE ventas ADD COLUMN IF NOT EXISTS turno_id INTEGER;"))
             conn.execute(text("ALTER TABLE gastos ADD COLUMN IF NOT EXISTS turno_id INTEGER;"))
+            conn.execute(text("ALTER TABLE ventas ADD COLUMN IF NOT EXISTS pago_efectivo FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE ventas ADD COLUMN IF NOT EXISTS pago_mp FLOAT DEFAULT 0.0;"))
+            conn.execute(text("ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS notas VARCHAR DEFAULT '';"))
             conn.commit()
         except Exception as e:
             print("Verificación de columnas SQL:", e)

@@ -68,12 +68,15 @@ app.add_middleware(
 class ItemVentaSchema(BaseModel):
     producto_id: int
     cantidad: int
+    notas: Optional[str] = ""
 
 class VentaCreateSchema(BaseModel):
     items: List[ItemVentaSchema]
     metodo_pago: Optional[str] = "Efectivo"
     fecha_custom: Optional[str] = None
     total_override: Optional[float] = None
+    pago_efectivo: Optional[float] = None
+    pago_mp: Optional[float] = None
 
 class InsumoCreate(BaseModel):
     nombre: str
@@ -364,7 +367,8 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
                 producto_id=producto.id,
                 cantidad=item.cantidad,
                 precio_unitario=producto.precio_venta,
-                subtotal=subtotal
+                subtotal=subtotal,
+                notas=(item.notas or "").strip()
             )
             db.add(detalle)
 
@@ -373,18 +377,41 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
         db.commit()
         db.refresh(nueva_venta)
 
+        nueva_venta.total = total_final
+        if nueva_venta.metodo_pago == "Mixto":
+            ef = float(venta_data.pago_efectivo or 0.0)
+            mp = float(venta_data.pago_mp or 0.0)
+            if abs((ef + mp) - total_final) > 0.01:
+                raise HTTPException(status_code=400, detail="La suma de Efectivo + MP debe coincidir con el total")
+            nueva_venta.pago_efectivo = ef
+            nueva_venta.pago_mp = mp
+        elif nueva_venta.metodo_pago == "Efectivo":
+            nueva_venta.pago_efectivo = total_final
+            nueva_venta.pago_mp = 0.0
+        elif nueva_venta.metodo_pago in ["Mercado Pago", "Transferencia"]:
+            nueva_venta.pago_efectivo = 0.0
+            nueva_venta.pago_mp = total_final
+        else:
+            nueva_venta.pago_efectivo = 0.0
+            nueva_venta.pago_mp = 0.0
+
         # --- NOTIFICACIÓN DE COMANDA VIRTUAL A TELEGRAM ---
         try:
             msg_telegram = f"🍔 *¡NUEVA VENTA REGISTRADA!*\n"
             msg_telegram += f"🧾 *Ticket #:* {nueva_venta.id}\n"
-            msg_telegram += f"💳 *Pago:* {nueva_venta.metodo_pago}\n"
+            if nueva_venta.metodo_pago == "Mixto":
+                msg_telegram += f"💳 *Pago:* Mixto (Ef: ${nueva_venta.pago_efectivo:.0f} | MP: ${nueva_venta.pago_mp:.0f})\n"
+            else:
+                msg_telegram += f"💳 *Pago:* {nueva_venta.metodo_pago}\n"
             msg_telegram += f"----------------------------\n"
 
             for item in venta_data.items:
                 prod = db.query(ProductoModel).filter(ProductoModel.id == item.producto_id).first()
                 if prod:
                     msg_telegram += f"• *{item.cantidad}x* {prod.nombre}\n"
-
+                    if item.notas and item.notas.strip():
+                        msg_telegram += f"   _↳ {item.notas.strip()}_\n"
+                
             msg_telegram += f"----------------------------\n"
             msg_telegram += f"💰 *TOTAL:* ${total_final:.2f}"
 
@@ -425,7 +452,8 @@ def obtener_ventas_por_fecha(fecha_str: str, db: Session = Depends(get_db)):
                 "producto_nombre": p.nombre,
                 "cantidad": d.cantidad,
                 "precio_unitario": d.precio_unitario,
-                "subtotal": d.cantidad * d.precio_unitario
+                "subtotal": d.cantidad * d.precio_unitario,
+                "notas": d.notas or ""
             })
 
         # Restar 3 horas para ajustar la hora almacenada en UTC a la hora de Argentina
@@ -488,7 +516,8 @@ def buscar_ventas_global(db: Session = Depends(get_db)):
                 "producto_nombre": p.nombre,
                 "cantidad": d.cantidad,
                 "precio_unitario": d.precio_unitario,
-                "subtotal": d.cantidad * d.precio_unitario
+                "subtotal": d.cantidad * d.precio_unitario,
+                "notas": d.notas or ""
             })
 
         fecha_arg = v.fecha - timedelta(hours=3) if v.fecha else datetime.now()
@@ -577,10 +606,18 @@ class AjusteCajaSchema(BaseModel):
 
 @app.get("/caja/saldos")
 def obtener_saldos_caja(db: Session = Depends(get_db)):
-    ventas_ef = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
-        .filter(VentaModel.metodo_pago == 'Efectivo').scalar()
-    ventas_mp = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+    ventas_ef_simple = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
+            .filter(VentaModel.metodo_pago == 'Efectivo').scalar()
+    ventas_ef_mixto = db.query(func.coalesce(func.sum(VentaModel.pago_efectivo), 0.0))\
+            .filter(VentaModel.metodo_pago == 'Mixto').scalar()
+    ventas_ef = ventas_ef_simple + ventas_ef_mixto
+
+    ventas_mp_simple = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
         .filter(VentaModel.metodo_pago.in_(['Mercado Pago', 'Transferencia'])).scalar()
+    ventas_mp_mixto = db.query(func.coalesce(func.sum(VentaModel.pago_mp), 0.0))\
+        .filter(VentaModel.metodo_pago == 'Mixto').scalar()
+    ventas_mp = ventas_mp_simple + ventas_mp_mixto
+
     ventas_tj = db.query(func.coalesce(func.sum(VentaModel.total), 0.0))\
         .filter(VentaModel.metodo_pago == 'Tarjeta').scalar()
 

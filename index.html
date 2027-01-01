@@ -150,6 +150,74 @@
             0% { transform: translateX(-100%); }
             100% { transform: translateX(300%); }
         }
+
+        /* BARRA FIJA DE CARRITO EN POS */
+        #pos-carrito-bar {
+            position: fixed;
+            bottom: 62px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 20px);
+            max-width: 580px;
+            background: var(--secondary);
+            color: #fff;
+            border-radius: 12px;
+            padding: 10px 14px;
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+            z-index: 900;
+            border: 1px solid rgba(255,209,92,0.4);
+        }
+        #pos-carrito-bar .btn-cobrar-bar {
+            width: auto;
+            margin: 0;
+            padding: 9px 14px;
+            background: var(--success);
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        .chip-nota {
+            display: inline-block;
+            background: #e2e8f0;
+            color: #1e293b;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 16px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin: 3px 3px 0 0;
+            cursor: pointer;
+            width: auto;
+        }
+        .chip-nota.active {
+            background: var(--primary);
+            color: #fff;
+        }
+        .btn-desc-rapido {
+            flex: 1;
+            padding: 7px 4px;
+            margin-top: 0;
+            background: #e2e8f0;
+            color: #1e293b;
+            font-size: 0.78rem;
+            border-radius: 6px;
+        }
+        .btn-desc-rapido.active {
+            background: var(--secondary);
+            color: #fff;
+        }
+        .btn-nota-prod {
+            margin-top: 6px;
+            padding: 4px 8px;
+            font-size: 0.75rem;
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            width: auto;
+        }
     </style>
 </head>
 <body>
@@ -485,6 +553,87 @@
         </div>
     </div>
 
+    <!-- BARRA FIJA INFERIOR DE CARRITO -->
+    <div id="pos-carrito-bar">
+        <div>
+            <div id="carrito-bar-cant" style="font-size:0.78rem; opacity:0.85;">0 productos</div>
+            <div id="carrito-bar-total" style="font-size:1.15rem; font-weight:800;">$0.00</div>
+        </div>
+        <button type="button" class="btn-cobrar-bar" onclick="abrirModalCobro()">Ver Pedido / Cobrar</button>
+    </div>
+
+    <!-- MODAL DE NOTAS / MODIFICADORES POR PRODUCTO -->
+    <div id="modal-nota-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.65); z-index:9999; justify-content:center; align-items:center; padding:15px;">
+        <div class="card" style="width:100%; max-width:400px; background:#fff; color:#1e293b;">
+            <h2 id="modal-nota-titulo">📝 Notas de cocina</h2>
+            <div id="chips-notas-rapidas">
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Sin cebolla')">Sin cebolla</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Sin tomate')">Sin tomate</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Sin lechuga')">Sin lechuga</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Extra cheddar')">Extra cheddar</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Extra bacon')">Extra bacon</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Bien cocido')">Bien cocido</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Punto jugoso')">Punto jugoso</button>
+                <button type="button" class="chip-nota" onclick="toggleChipNota(this, 'Sin sal')">Sin sal</button>
+            </div>
+            <label>Otra aclaración (opcional):</label>
+            <input type="text" id="input-nota-libre" placeholder="Ej: salsa aparte, sin mayonesa...">
+            <button type="button" class="btn-success" onclick="guardarNotaProducto()">Guardar Nota</button>
+            <button type="button" style="background:#6c757d;" onclick="cerrarModalNota()">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- MODAL DE COBRO (RESUMEN + DESCUENTOS + PAGO MIXTO) -->
+    <div id="modal-cobro-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:9998; justify-content:center; align-items:flex-end; padding:10px;">
+        <div class="card" style="width:100%; max-width:560px; max-height:90vh; overflow-y:auto; background:#fff; color:#1e293b; margin-bottom:0;">
+            <h2 style="display:flex; justify-content:space-between; align-items:center;">
+                <span>🧾 Resumen del Pedido</span>
+                <button type="button" style="width:auto; margin:0; padding:4px 10px; background:#e2e8f0; color:#333;" onclick="cerrarModalCobro()">✕</button>
+            </h2>
+
+            <div id="modal-cobro-items" style="font-size:0.9rem; margin-bottom:10px; border-bottom:1px solid #eee; padding-bottom:8px;"></div>
+
+            <label style="margin-top:4px;">Descuento / Recargo rápido:</label>
+            <div style="display:flex; gap:5px; margin-top:5px;">
+                <button type="button" class="btn-desc-rapido active" onclick="aplicarAjustePct(0, this)">Normal</button>
+                <button type="button" class="btn-desc-rapido" onclick="aplicarAjustePct(-10, this)">-10%</button>
+                <button type="button" class="btn-desc-rapido" onclick="aplicarAjustePct(-15, this)">-15%</button>
+                <button type="button" class="btn-desc-rapido" onclick="aplicarAjustePct(10, this)">+10%</button>
+            </div>
+
+            <div style="background:#fff3cd; border:1px solid #ffe69c; border-radius:8px; padding:10px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.95rem;">
+                    <span>Total a cobrar:</span>
+                    <strong id="pos-total-preview">$0.00</strong>
+                </div>
+                <input type="number" id="pos-total-override" placeholder="Total final manual (opcional)" style="margin-top:6px; padding:8px;" oninput="recalcularTotalCobro()">
+            </div>
+
+            <label>Método de Pago:</label>
+            <div class="metodo-pago-container">
+                <div class="btn-metodo active" onclick="seleccionarMetodoPago('Efectivo', this)">💵 Efectivo</div>
+                <div class="btn-metodo" onclick="seleccionarMetodoPago('Mercado Pago', this)">📱 MP</div>
+                <div class="btn-metodo" onclick="seleccionarMetodoPago('Tarjeta', this)">💳 Tarjeta</div>
+                <div class="btn-metodo" onclick="seleccionarMetodoPago('Mixto', this)">🔀 Mixto</div>
+            </div>
+
+            <div id="box-pago-mixto" style="display:none; background:#f1f5f9; padding:10px; border-radius:8px; margin-top:6px;">
+                <div style="display:flex; gap:8px;">
+                    <div style="flex:1;">
+                        <label style="margin-top:0; font-size:0.8rem;">Efectivo ($)</label>
+                        <input type="number" id="mixto-efectivo" step="0.01" placeholder="0" oninput="autocompletarMixto('ef')">
+                    </div>
+                    <div style="flex:1;">
+                        <label style="margin-top:0; font-size:0.8rem;">MP / Transf. ($)</label>
+                        <input type="number" id="mixto-mp" step="0.01" placeholder="0" oninput="autocompletarMixto('mp')">
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" class="btn-success" style="margin-top:12px; padding:14px; font-size:1rem;" onclick="procesarVenta()">Confirmar y Cobrar</button>
+        </div>
+    </div>
+
     <!-- NAVEGACIÓN -->
     <nav>
         <div class="nav-item active" onclick="cambiarSeccion('sec-ventas', this)"><span>🛒</span>Vender</div>
@@ -538,6 +687,7 @@
             if (idSeccion === 'sec-productos') prepararFormularioProductos();
             if (idSeccion === 'sec-calendario') inicializarCalendario();
             if (idSeccion === 'sec-gastos') cargarGastos();
+            actualizarTotalPreviewPOS();
         }
 
         function seleccionarMetodoPago(metodo, el) {
@@ -1513,6 +1663,234 @@
         }
 
         verificarTurnoActivo();
+
+        let notasProductos = {};
+        let prodIdNotaActual = null;
+        let ajustePctPOS = 0;
+
+        function calcularSubtotalPOS() {
+            let total = 0;
+            for (let id in productosSeleccionados) {
+                if (productosSeleccionados[id] > 0) {
+                    const p = productosGlobales.find(x => x.id == id);
+                    if (p) total += p.precio_venta * productosSeleccionados[id];
+                }
+            }
+            return total;
+        }
+
+        function obtenerTotalFinalPOS() {
+            const overrideVal = document.getElementById('pos-total-override')?.value.trim() || '';
+            if (overrideVal !== '' && !isNaN(parseFloat(overrideVal))) {
+                return parseFloat(overrideVal);
+            }
+            const sub = calcularSubtotalPOS();
+            return Math.max(0, sub * (1 + ajustePctPOS / 100));
+        }
+
+        function actualizarTotalPreviewPOS() {
+            let cantTotal = 0;
+            for (let id in productosSeleccionados) {
+                if (productosSeleccionados[id] > 0) cantTotal += productosSeleccionados[id];
+            }
+            const totalFinal = obtenerTotalFinalPOS();
+            const el = document.getElementById('pos-total-preview');
+            if (el) el.innerText = `$${totalFinal.toFixed(2)}`;
+
+            const bar = document.getElementById('pos-carrito-bar');
+            if (bar) {
+                const enVentas = document.getElementById('sec-ventas').classList.contains('active');
+                bar.style.display = (cantTotal > 0 && enVentas) ? 'flex' : 'none';
+                document.getElementById('carrito-bar-cant').innerText = `${cantTotal} ${cantTotal === 1 ? 'producto' : 'productos'}`;
+                document.getElementById('carrito-bar-total').innerText = `$${totalFinal.toFixed(2)}`;
+            }
+        }
+
+        function renderizarGridPOS() {
+            let html = '';
+            const filtrados = categoriaActivaPOS === "Todos"
+                ? productosGlobales
+                : productosGlobales.filter(p => p.categoria === categoriaActivaPOS);
+
+            filtrados.forEach(p => {
+                const qty = productosSeleccionados[p.id] || 0;
+                const isSelected = qty > 0;
+                const nota = notasProductos[p.id] || '';
+
+                html += `
+                    <div class="item-producto ${isSelected ? 'selected' : ''}" id="prod-card-${p.id}">
+                        <strong>${p.nombre}</strong><br>
+                        <span style="color: #555;">$${p.precio_venta.toFixed(2)}</span>
+                        <div class="counter-controls">
+                            <button class="btn-qty" onclick="modificarCantidadVenta(${p.id}, -1)">-</button>
+                            <span class="qty-val" id="qty-${p.id}">${qty}</span>
+                            <button class="btn-qty" onclick="modificarCantidadVenta(${p.id}, 1)">+</button>
+                        </div>
+                        ${isSelected ? `<button type="button" class="btn-nota-prod" onclick="abrirModalNota(${p.id}, '${p.nombre.replace(/'/g, "")}')">${nota ? '📝 ' + nota : '+ Nota cocina'}</button>` : ''}
+                    </div>`;
+            });
+            document.getElementById('grid-productos').innerHTML = html || 'No hay productos en esta categoría.';
+            actualizarTotalPreviewPOS();
+        }
+
+        function modificarCantidadVenta(id, cambio) {
+            if (!productosSeleccionados[id]) productosSeleccionados[id] = 0;
+            productosSeleccionados[id] += cambio;
+            if (productosSeleccionados[id] <= 0) {
+                productosSeleccionados[id] = 0;
+                delete notasProductos[id];
+            }
+            renderizarGridPOS();
+        }
+
+        function abrirModalNota(id, nombre) {
+            prodIdNotaActual = id;
+            document.getElementById('modal-nota-titulo').innerText = `📝 ${nombre}`;
+            const actual = (notasProductos[id] || '').split(',').map(s => s.trim()).filter(Boolean);
+            const chips = Array.from(document.querySelectorAll('#chips-notas-rapidas .chip-nota'));
+            const textosChips = chips.map(c => c.innerText.trim());
+            chips.forEach(c => {
+                c.classList.toggle('active', actual.includes(c.innerText.trim()));
+            });
+            document.getElementById('input-nota-libre').value = actual.filter(a => !textosChips.includes(a)).join(', ');
+            document.getElementById('modal-nota-overlay').style.display = 'flex';
+        }
+
+        function toggleChipNota(el) {
+            el.classList.toggle('active');
+        }
+
+        function cerrarModalNota() {
+            document.getElementById('modal-nota-overlay').style.display = 'none';
+            prodIdNotaActual = null;
+        }
+
+        function guardarNotaProducto() {
+            if (!prodIdNotaActual) return;
+            const seleccionadas = Array.from(document.querySelectorAll('#chips-notas-rapidas .chip-nota.active')).map(c => c.innerText.trim());
+            const libre = document.getElementById('input-nota-libre').value.trim();
+            if (libre) seleccionadas.push(libre);
+            notasProductos[prodIdNotaActual] = seleccionadas.join(', ');
+            cerrarModalNota();
+            renderizarGridPOS();
+        }
+
+        function abrirModalCobro() {
+            let html = '';
+            for (let id in productosSeleccionados) {
+                const qty = productosSeleccionados[id];
+                if (qty > 0) {
+                    const p = productosGlobales.find(x => x.id == id);
+                    if (!p) continue;
+                    const nota = notasProductos[id] ? `<br><small style="color:#64748b;">↳ ${notasProductos[id]}</small>` : '';
+                    html += `<div style="display:flex; justify-content:space-between; padding:4px 0;">
+                        <div><strong>${qty}x ${p.nombre}</strong>${nota}</div>
+                        <span>$${(p.precio_venta * qty).toFixed(2)}</span>
+                    </div>`;
+                }
+            }
+            document.getElementById('modal-cobro-items').innerHTML = html;
+            recalcularTotalCobro();
+            document.getElementById('modal-cobro-overlay').style.display = 'flex';
+        }
+
+        function cerrarModalCobro() {
+            document.getElementById('modal-cobro-overlay').style.display = 'none';
+        }
+
+        function aplicarAjustePct(pct, el) {
+            ajustePctPOS = pct;
+            document.querySelectorAll('.btn-desc-rapido').forEach(b => b.classList.remove('active'));
+            el.classList.add('active');
+            document.getElementById('pos-total-override').value = '';
+            recalcularTotalCobro();
+        }
+
+        function recalcularTotalCobro() {
+            actualizarTotalPreviewPOS();
+            if (metodoPagoSeleccionado === 'Mixto') {
+                const total = obtenerTotalFinalPOS();
+                document.getElementById('mixto-efectivo').value = (total / 2).toFixed(2);
+                document.getElementById('mixto-mp').value = (total / 2).toFixed(2);
+            }
+        }
+
+        function seleccionarMetodoPago(metodo, el) {
+            metodoPagoSeleccionado = metodo;
+            document.querySelectorAll('.btn-metodo').forEach(b => b.classList.remove('active'));
+            el.classList.add('active');
+            const boxMixto = document.getElementById('box-pago-mixto');
+            if (boxMixto) {
+                boxMixto.style.display = (metodo === 'Mixto') ? 'block' : 'none';
+                if (metodo === 'Mixto') recalcularTotalCobro();
+            }
+        }
+
+        function autocompletarMixto(origen) {
+            const total = obtenerTotalFinalPOS();
+            const efInput = document.getElementById('mixto-efectivo');
+            const mpInput = document.getElementById('mixto-mp');
+            if (origen === 'ef') {
+                const ef = parseFloat(efInput.value) || 0;
+                mpInput.value = Math.max(0, total - ef).toFixed(2);
+            } else {
+                const mp = parseFloat(mpInput.value) || 0;
+                efInput.value = Math.max(0, total - mp).toFixed(2);
+            }
+        }
+
+        async function procesarVenta() {
+            const items = [];
+            for (let id in productosSeleccionados) {
+                if (productosSeleccionados[id] > 0) {
+                    items.push({
+                        producto_id: parseInt(id),
+                        cantidad: productosSeleccionados[id],
+                        notas: notasProductos[id] || ""
+                    });
+                }
+            }
+            if (items.length === 0) { showToast("⚠️ Selecciona al menos un producto", true); return; }
+
+            const totalFinal = obtenerTotalFinalPOS();
+            const payload = {
+                items: items,
+                metodo_pago: metodoPagoSeleccionado,
+                total_override: (ajustePctPOS !== 0 || document.getElementById('pos-total-override').value.trim() !== '') ? totalFinal : null
+            };
+
+            if (metodoPagoSeleccionado === 'Mixto') {
+                const ef = parseFloat(document.getElementById('mixto-efectivo').value) || 0;
+                const mp = parseFloat(document.getElementById('mixto-mp').value) || 0;
+                if (Math.abs((ef + mp) - totalFinal) > 0.01) {
+                    showToast("⚠️ La suma de Efectivo + MP no coincide con el total", true);
+                    return;
+                }
+                payload.pago_efectivo = ef;
+                payload.pago_mp = mp;
+            }
+
+            try {
+                const res = await fetch(`${API_URL}/ventas`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    showToast(`🎉 ¡Venta cobrada: $${data.total.toFixed(2)} (${metodoPagoSeleccionado})!`);
+                    productosSeleccionados = {};
+                    notasProductos = {};
+                    ajustePctPOS = 0;
+                    document.getElementById('pos-total-override').value = '';
+                    cerrarModalCobro();
+                    renderizarGridPOS();
+                } else {
+                    const err = await res.json();
+                    showToast(`⚠️ ${err.detail || 'Error al cobrar'}`, true);
+                }
+            } catch (e) { console.error(e); }
+        }
     </script>
 </body>
 </html>

@@ -205,8 +205,7 @@ def listar_productos(db: Session = Depends(get_db)):
                 "unidad_medida": ins.unidad_medida,
                 "cantidad_utilizada": r.cantidad_utilizada,
                 "costo_unitario_insumo": ins.costo_unitario,
-                "costo_total_ingrediente": costo_ingrediente,
-                "ingredientes": ingredientes
+                "costo_total_ingrediente": costo_ingrediente
             })
 
         ganancia_bruta = p.precio_venta - costo_receta
@@ -220,7 +219,8 @@ def listar_productos(db: Session = Depends(get_db)):
             "costo_produccion": costo_receta,
             "ganancia_bruta": ganancia_bruta,
             "margen_porcentaje": margen_porcentaje,
-            "receta": receta_lista
+            "receta": receta_lista,
+            "ingredientes": ingredientes
         })
     return resultado
 
@@ -376,10 +376,7 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
 
         total_final = float(venta_data.total_override) if (venta_data.total_override is not None and venta_data.total_override >= 0) else total_venta
         nueva_venta.total = total_final
-        db.commit()
-        db.refresh(nueva_venta)
 
-        nueva_venta.total = total_final
         if nueva_venta.metodo_pago == "Mixto":
             ef = float(venta_data.pago_efectivo or 0.0)
             mp = float(venta_data.pago_mp or 0.0)
@@ -397,6 +394,8 @@ def registrar_venta(venta_data: VentaCreateSchema, db: Session = Depends(get_db)
             nueva_venta.pago_efectivo = 0.0
             nueva_venta.pago_mp = 0.0
 
+        db.commit()
+        db.refresh(nueva_venta)
         # --- NOTIFICACIÓN DE COMANDA VIRTUAL A TELEGRAM ---
         try:
             msg_telegram = f"🍔 *¡NUEVA VENTA REGISTRADA!*\n"

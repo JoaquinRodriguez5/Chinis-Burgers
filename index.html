@@ -254,23 +254,7 @@
 
             <div id="grid-productos" class="grid-productos"></div>
 
-            <label style="margin-top: 15px;">Método de Pago:</label>
-            <div class="metodo-pago-container">
-                <div class="btn-metodo active" onclick="seleccionarMetodoPago('Efectivo', this)">💵 Efectivo</div>
-                <div class="btn-metodo" onclick="seleccionarMetodoPago('Mercado Pago', this)">📱 MP / Transf.</div>
-                <div class="btn-metodo" onclick="seleccionarMetodoPago('Tarjeta', this)">💳 Tarjeta</div>
             </div>
-
-            <div style="background: #fff3cd; border: 1px solid #ffe69c; border-radius: 8px; padding: 10px; margin-top: 10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; margin-bottom:6px;">
-                    <span>Total normal:</span>
-                    <strong id="pos-total-preview">$0.00</strong>
-                </div>
-                <label style="margin-top:0; font-size:0.85rem;">🏷️ Precio Promo / Total final (opcional):</label>
-                <input type="number" id="pos-total-override" placeholder="Dejar vacío para cobrar precio normal" style="margin-top:4px; padding:10px;">
-            </div>
-            <button class="btn-success" style="margin-top: 10px;" onclick="procesarVenta()">Confirmar y Cobrar</button>
-        </div>
 
         <!-- VISTA DE GASTOS CON FECHA PERSONALIZADA -->
         <div id="sec-gastos" class="section">
